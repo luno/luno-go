@@ -340,18 +340,22 @@ type DeleteBeneficiaryRequest struct {
 	Id int64 `json:"id" url:"id"`
 }
 
+// DeleteBeneficiaryResponse is the response struct for DeleteBeneficiary.
+type DeleteBeneficiaryResponse struct {
+}
+
 // DeleteBeneficiary makes a call to DELETE /api/1/beneficiaries/{id}.
 //
 // # Delete a beneficiary
 //
 // Permissions required: <code>Perm_W_Beneficiaries</code>
-func (cl *Client) DeleteBeneficiary(ctx context.Context, req *DeleteBeneficiaryRequest) error {
-	var res struct{}
+func (cl *Client) DeleteBeneficiary(ctx context.Context, req *DeleteBeneficiaryRequest) (*DeleteBeneficiaryResponse, error) {
+	var res DeleteBeneficiaryResponse
 	err := cl.do(ctx, "DELETE", "/api/1/beneficiaries/{id}", req, &res, true)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return nil
+	return &res, nil
 }
 
 // GetBalancesRequest is the request struct for GetBalances.
