@@ -206,11 +206,11 @@ type MarketInfo struct {
 	// are rejected.<br>
 	// <code>Unknown</code> Trading status is unknown. This could indicate a temporary error
 	// on the market and should resolve shortly.
-	// POST_ONLY MarketStatusPostOnly
-	// ACTIVE MarketStatusActive
-	// SUSPENDED MarketStatusSuspended
-	// UNAVAILABLE MarketStatusUnavailable
-	// UNKNOWN MarketStatusUnknown
+	// POST_ONLY TradingStatusPostOnly
+	// ACTIVE TradingStatusActive
+	// SUSPENDED TradingStatusSuspended
+	// UNAVAILABLE TradingStatusUnavailable
+	// UNKNOWN TradingStatusUnknown
 	TradingStatus TradingStatus `json:"trading_status"`
 
 	// Volume decimal places
