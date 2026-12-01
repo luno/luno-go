@@ -36,7 +36,7 @@ func TestCreateAccountWithAccountType(t *testing.T) {
 	res, err := cl.CreateAccount(context.Background(), &CreateAccountRequest{
 		Currency:    "XBT",
 		Name:        "Trading ACC",
-		AccountType: WalletAccountTypeSpot,
+		AccountType: AccountTypeSpot,
 	})
 	require.NoError(t, err)
 	require.Equal(t, "12345", res.Id)
@@ -54,7 +54,7 @@ func TestGetBalancesWithAccountTypeFilter(t *testing.T) {
 			Balance: []AccountBalance{
 				{
 					AccountId:   "12345",
-					AccountType: WalletAccountTypeSpot,
+					AccountType: "SPOT",
 					Asset:       "XBT",
 					Balance:     decimal.NewFromInt64(1),
 				},
@@ -68,9 +68,9 @@ func TestGetBalancesWithAccountTypeFilter(t *testing.T) {
 	require.NoError(t, cl.SetAuth("key-id", "key-secret"))
 
 	res, err := cl.GetBalances(context.Background(), &GetBalancesRequest{
-		AccountType: []WalletAccountType{WalletAccountTypeSpot, WalletAccountTypeSpotMargin},
+		AccountType: []string{"SPOT", "SPOT_MARGIN"},
 	})
 	require.NoError(t, err)
 	require.Len(t, res.Balance, 1)
-	require.Equal(t, WalletAccountTypeSpot, res.Balance[0].AccountType)
+	require.Equal(t, "SPOT", res.Balance[0].AccountType)
 }
