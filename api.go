@@ -1225,9 +1225,11 @@ type LinkedUsersResponse struct {
 // LinkedUsers makes a call to GET /api/1/users/linked.
 //
 // Returns a list of users linked to this API key with additional permissions.
+//
+// Permissions required: <code>MP_None</code>
 func (cl *Client) LinkedUsers(ctx context.Context, req *LinkedUsersRequest) (*LinkedUsersResponse, error) {
 	var res LinkedUsersResponse
-	err := cl.do(ctx, "GET", "/api/1/users/linked", req, &res, false)
+	err := cl.do(ctx, "GET", "/api/1/users/linked", req, &res, true)
 	if err != nil {
 		return nil, err
 	}
