@@ -138,7 +138,7 @@ type CreateAccountRequest struct {
 
 	// The type to use for this account (if not provided, defaults to
 	// TRANSACTIONAL).
-	AccountType WalletAccountType `json:"account_type" url:"account_type"`
+	AccountType AccountType `json:"account_type" url:"account_type"`
 }
 
 // CreateAccountResponse is the response struct for CreateAccount.
@@ -340,18 +340,22 @@ type DeleteBeneficiaryRequest struct {
 	Id int64 `json:"id" url:"id"`
 }
 
+// DeleteBeneficiaryResponse is the response struct for DeleteBeneficiary.
+type DeleteBeneficiaryResponse struct {
+}
+
 // DeleteBeneficiary makes a call to DELETE /api/1/beneficiaries/{id}.
 //
 // # Delete a beneficiary
 //
 // Permissions required: <code>Perm_W_Beneficiaries</code>
-func (cl *Client) DeleteBeneficiary(ctx context.Context, req *DeleteBeneficiaryRequest) error {
-	var res struct{}
+func (cl *Client) DeleteBeneficiary(ctx context.Context, req *DeleteBeneficiaryRequest) (*DeleteBeneficiaryResponse, error) {
+	var res DeleteBeneficiaryResponse
 	err := cl.do(ctx, "DELETE", "/api/1/beneficiaries/{id}", req, &res, true)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return nil
+	return &res, nil
 }
 
 // GetBalancesRequest is the request struct for GetBalances.
@@ -359,7 +363,7 @@ type GetBalancesRequest struct {
 	// Only return balances for wallets of these types (if not provided, all
 	// account types are returned). To filter by multiple types, pass the
 	// parameter multiple times, e.g. `account_type=SPOT&account_type=SPOT_MARGIN`.
-	AccountType []WalletAccountType `json:"account_type" url:"account_type"`
+	AccountType []string `json:"account_type" url:"account_type"`
 
 	// Only return balances for wallets with these currencies (if not provided,
 	// all balances will be returned). To request balances for multiple currencies,
@@ -407,7 +411,7 @@ type GetCandlesRequest struct {
 	// Only up to 1000 of the earliest candles are returned.
 	//
 	// required: true
-	Since Time `json:"since" url:"since"`
+	Since int64 `json:"since" url:"since"`
 }
 
 // GetCandlesResponse is the response struct for GetCandles.
@@ -621,11 +625,19 @@ type GetOrderResponse struct {
 	// This value is set at the time of processing a request from you to cancel the order, otherwise it will be 0.
 	ExpirationTimestamp Time `json:"expiration_timestamp"`
 
-	// Base amount of fees to be charged
+	// Base amount of fees to be charged, net of any rebate earned.
+	//
+	// A negative value means the order earned a rebate that exceeds its fees.
 	FeeBase decimal.Decimal `json:"fee_base"`
 
-	// Counter amount of fees to be charged
+	// Counter amount of fees to be charged, net of any rebate earned.
+	//
+	// A negative value means the order earned a rebate that exceeds its fees.
 	FeeCounter decimal.Decimal `json:"fee_counter"`
+
+	// Leverage multiplier used for the order. Only present when the order
+	// was placed using spot margin wallets; omitted otherwise.
+	Leverage int64 `json:"leverage"`
 
 	// Limit price to transact
 	LimitPrice decimal.Decimal `json:"limit_price"`
@@ -636,6 +648,16 @@ type GetOrderResponse struct {
 
 	// Specifies the market.
 	Pair string `json:"pair"`
+
+	// Base amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_base`. Only buy orders earn a base rebate.
+	RebateBase decimal.Decimal `json:"rebate_base"`
+
+	// Counter amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_counter`. Only sell orders earn a counter rebate.
+	RebateCounter decimal.Decimal `json:"rebate_counter"`
 
 	// <code>PENDING</code> The order has been placed. Some trades may have
 	// taken place but the order is not filled yet.<br>
@@ -766,6 +788,19 @@ type GetOrderV2Response struct {
 	// The base currency account
 	BaseAccountId int64 `json:"base_account_id"`
 
+	// Why the order was cancelled. Omitted if the order was not cancelled.
+	//
+	// <code>USER_REQUEST</code> You cancelled the order.<br>
+	// <code>IOC_UNFILLED</code> The unfilled part of an immediate-or-cancel order was cancelled.<br>
+	// <code>FOK_UNFILLED</code> A fill-or-kill order could not be filled in full.<br>
+	// <code>MARKET_UNFILLED</code> A market order could not be filled.<br>
+	// <code>POST_ONLY_WOULD_TRADE</code> A post-only order would have traded immediately.<br>
+	// <code>SELF_TRADE_PREVENTION</code> The order would have traded with your own order.<br>
+	// <code>CIRCUIT_BREAKER</code> The market's circuit breaker was triggered.<br>
+	// <code>TRADING_SUSPENDED</code> Trading in the market was suspended.<br>
+	// <code>LIQUIDATION</code> The order was cancelled by a margin liquidation.
+	CancelReason CancelReason `json:"cancel_reason"`
+
 	// Client Order ID has the value that was passed in when the Order was posted.
 	ClientOrderId string `json:"client_order_id"`
 
@@ -792,11 +827,19 @@ type GetOrderV2Response struct {
 	// This value is set at the time of processing a request from you to cancel the order, otherwise it will be 0.
 	ExpirationTimestamp Time `json:"expiration_timestamp"`
 
-	// Base amount of fees to be charged
+	// Base amount of fees to be charged, net of any rebate earned.
+	//
+	// A negative value means the order earned a rebate that exceeds its fees.
 	FeeBase decimal.Decimal `json:"fee_base"`
 
-	// Counter amount of fees to be charged
+	// Counter amount of fees to be charged, net of any rebate earned.
+	//
+	// A negative value means the order earned a rebate that exceeds its fees.
 	FeeCounter decimal.Decimal `json:"fee_counter"`
+
+	// Leverage multiplier used for the order. Only present when the order
+	// was placed using spot margin wallets; omitted otherwise.
+	Leverage int64 `json:"leverage"`
 
 	// Limit price to transact
 	LimitPrice decimal.Decimal `json:"limit_price"`
@@ -809,6 +852,19 @@ type GetOrderV2Response struct {
 
 	// Specifies the market
 	Pair string `json:"pair"`
+
+	// Base amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_base`. Only buy orders earn a base rebate.
+	RebateBase decimal.Decimal `json:"rebate_base"`
+
+	// Counter amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_counter`. Only sell orders earn a counter rebate.
+	RebateCounter decimal.Decimal `json:"rebate_counter"`
+
+	// The currency the order settles in. Omitted for orders placed before it was recorded.
+	SettlementCurrency string `json:"settlement_currency"`
 
 	// The intention of the order, whether to buy or sell funds in the market.
 	//
@@ -886,6 +942,19 @@ type GetOrderV3Response struct {
 	// The base currency account
 	BaseAccountId int64 `json:"base_account_id"`
 
+	// Why the order was cancelled. Omitted if the order was not cancelled.
+	//
+	// <code>USER_REQUEST</code> You cancelled the order.<br>
+	// <code>IOC_UNFILLED</code> The unfilled part of an immediate-or-cancel order was cancelled.<br>
+	// <code>FOK_UNFILLED</code> A fill-or-kill order could not be filled in full.<br>
+	// <code>MARKET_UNFILLED</code> A market order could not be filled.<br>
+	// <code>POST_ONLY_WOULD_TRADE</code> A post-only order would have traded immediately.<br>
+	// <code>SELF_TRADE_PREVENTION</code> The order would have traded with your own order.<br>
+	// <code>CIRCUIT_BREAKER</code> The market's circuit breaker was triggered.<br>
+	// <code>TRADING_SUSPENDED</code> Trading in the market was suspended.<br>
+	// <code>LIQUIDATION</code> The order was cancelled by a margin liquidation.
+	CancelReason CancelReason `json:"cancel_reason"`
+
 	// Client Order ID has the value that was passed in when the Order was posted.
 	ClientOrderId string `json:"client_order_id"`
 
@@ -912,11 +981,19 @@ type GetOrderV3Response struct {
 	// This value is set at the time of processing a request from you to cancel the order, otherwise it will be 0.
 	ExpirationTimestamp Time `json:"expiration_timestamp"`
 
-	// Base amount of fees to be charged
+	// Base amount of fees to be charged, net of any rebate earned.
+	//
+	// A negative value means the order earned a rebate that exceeds its fees.
 	FeeBase decimal.Decimal `json:"fee_base"`
 
-	// Counter amount of fees to be charged
+	// Counter amount of fees to be charged, net of any rebate earned.
+	//
+	// A negative value means the order earned a rebate that exceeds its fees.
 	FeeCounter decimal.Decimal `json:"fee_counter"`
+
+	// Leverage multiplier used for the order. Only present when the order
+	// was placed using spot margin wallets; omitted otherwise.
+	Leverage int64 `json:"leverage"`
 
 	// Limit price to transact
 	LimitPrice decimal.Decimal `json:"limit_price"`
@@ -929,6 +1006,19 @@ type GetOrderV3Response struct {
 
 	// Specifies the market
 	Pair string `json:"pair"`
+
+	// Base amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_base`. Only buy orders earn a base rebate.
+	RebateBase decimal.Decimal `json:"rebate_base"`
+
+	// Counter amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_counter`. Only sell orders earn a counter rebate.
+	RebateCounter decimal.Decimal `json:"rebate_counter"`
+
+	// The currency the order settles in. Omitted for orders placed before it was recorded.
+	SettlementCurrency string `json:"settlement_currency"`
 
 	// The intention of the order, whether to buy or sell funds in the market.
 	//
@@ -1135,6 +1225,8 @@ type LinkedUsersResponse struct {
 // LinkedUsers makes a call to GET /api/1/users/linked.
 //
 // Returns a list of users linked to this API key with additional permissions.
+//
+// Permissions required: <code>MP_None</code>
 func (cl *Client) LinkedUsers(ctx context.Context, req *LinkedUsersRequest) (*LinkedUsersResponse, error) {
 	var res LinkedUsersResponse
 	err := cl.do(ctx, "GET", "/api/1/users/linked", req, &res, true)
@@ -1146,6 +1238,7 @@ func (cl *Client) LinkedUsers(ctx context.Context, req *LinkedUsersRequest) (*Li
 
 // ListBeneficiariesRequest is the request struct for ListBeneficiaries.
 type ListBeneficiariesRequest struct {
+	// Bank Recipient name of the beneficiary. The wildcard character * can be used. Example: John* or *Smith or *John*
 	BankRecipient string `json:"bank_recipient" url:"bank_recipient"`
 }
 
@@ -1205,6 +1298,9 @@ type ListOrdersRequest struct {
 	// Limit to this many orders
 	Limit int64 `json:"limit" url:"limit"`
 
+	// Filter to only orders placed using spot margin wallets.
+	MarginOnly bool `json:"margin_only" url:"margin_only"`
+
 	// Filter to only orders of this currency pair
 	Pair string `json:"pair" url:"pair"`
 
@@ -1246,6 +1342,11 @@ type ListOrdersV2Request struct {
 
 	// Filter to only orders of this currency pair.
 	Pair string `json:"pair" url:"pair"`
+
+	// Filter to only orders that settle in this currency.
+	//
+	// Orders placed before the settlement currency was recorded are excluded, even if they settled in this currency.
+	SettlementCurrency string `json:"settlement_currency" url:"settlement_currency"`
 }
 
 // ListOrdersV2Response is the response struct for ListOrdersV2.
@@ -1558,6 +1659,10 @@ type MoveRequest struct {
 	DebitAccountId int64 `json:"debit_account_id" url:"debit_account_id"`
 
 	// Client move ID.
+	// May only contain alphanumeric (0-9, a-z, or A-Z) and special characters (_ ; , . -). Maximum length: 255.
+	// It will be available in read endpoints, so you can use it to avoid duplicate moves between the same accounts.
+	// Values must be unique across all your successful calls of this endpoint; trying to create a move request
+	// with the same `client_move_id` as one of your past move requests will result in a HTTP 409 Conflict response.
 	ClientMoveId string `json:"client_move_id" url:"client_move_id"`
 }
 
@@ -1627,6 +1732,10 @@ type PostLimitOrderRequest struct {
 	BaseAccountId int64 `json:"base_account_id" url:"base_account_id"`
 
 	// Client order ID.
+	// May only contain alphanumeric (0-9, a-z, or A-Z) and special characters (_ ; , . -). Maximum length: 100.
+	// It will be available in read endpoints, so you can use it to reconcile Luno with your internal system.
+	// Values must be unique across all your successful order creation endpoint calls; trying to create an order
+	// with the same `client_order_id` as one of your past orders will result in a HTTP 409 Conflict response.
 	ClientOrderId string `json:"client_order_id" url:"client_order_id"`
 
 	// The counter currency Account to use in the trade.
@@ -1639,6 +1748,11 @@ type PostLimitOrderRequest struct {
 	// If the best bid is ZAR 100,000 and you place a post-only ask at ZAR 101,000,
 	// your order won't trade but will go into the order book.
 	PostOnly bool `json:"post_only" url:"post_only"`
+
+	// The asset the order settles in, for a pair that settles in more than one asset (for example `ZAR` or `ZARU`).
+	// If omitted and no `counter_account_id` is given, the default wallet in the pair's counter currency is used.
+	// If `counter_account_id` is also given, that account must be in this asset.
+	SettlementCurrency string `json:"settlement_currency" url:"settlement_currency"`
 
 	// Side of the trigger price to activate the order. This should be set if `stop_price` is also
 	// set.
@@ -1681,6 +1795,9 @@ type PostLimitOrderResponse struct {
 // your default base currency or counter currency account will be used.
 // You can find your Account IDs by calling the <a href="#operation/getBalances">Balances</a> API.
 //
+// For a pair that settles in more than one asset, set <code>settlement_currency</code> to choose the counter asset
+// of the default account. If you also set <code>counter_account_id</code>, that account must be in this asset.
+//
 // Permissions required: <code>Perm_W_Orders</code>
 func (cl *Client) PostLimitOrder(ctx context.Context, req *PostLimitOrderRequest) (*PostLimitOrderResponse, error) {
 	var res PostLimitOrderResponse
@@ -1711,6 +1828,10 @@ type PostMarketOrderRequest struct {
 	BaseVolume decimal.Decimal `json:"base_volume" url:"base_volume"`
 
 	// Client order ID.
+	// May only contain alphanumeric (0-9, a-z, or A-Z) and special characters (_ ; , . -). Maximum length: 100.
+	// It will be available in read endpoints, so you can use it to reconcile Luno with your internal system.
+	// Values must be unique across all your successful order creation endpoint calls; trying to create an order
+	// with the same `client_order_id` as one of your past orders will result in a HTTP 409 Conflict response.
 	ClientOrderId string `json:"client_order_id" url:"client_order_id"`
 
 	// The counter currency account to use in the trade.
@@ -1718,6 +1839,11 @@ type PostMarketOrderRequest struct {
 
 	// For a <code>BUY</code> order: amount of the counter currency to use (e.g. how much EUR to use to buy BTC in the BTC/EUR market)
 	CounterVolume decimal.Decimal `json:"counter_volume" url:"counter_volume"`
+
+	// The asset the order settles in, for a pair that settles in more than one asset (for example `ZAR` or `ZARU`).
+	// If omitted and no `counter_account_id` is given, the default wallet in the pair's counter currency is used.
+	// If `counter_account_id` is also given, that account must be in this asset.
+	SettlementCurrency string `json:"settlement_currency" url:"settlement_currency"`
 
 	// Unix timestamp in milliseconds of when the request was created and sent.
 	Timestamp int64 `json:"timestamp" url:"timestamp"`
@@ -1742,6 +1868,9 @@ type PostMarketOrderResponse struct {
 //
 // If no <code>base_account_id</code> or <code>counter_account_id</code> are specified, the default base currency or counter currency account will be used.
 // Users can find their account IDs by calling the <a href="#operation/getBalances">Balances</a> request.
+//
+// For a pair that settles in more than one asset, set <code>settlement_currency</code> to choose the counter asset
+// of the default account. If you also set <code>counter_account_id</code>, that account must be in this asset.
 //
 // Permissions required: <code>Perm_W_Orders</code>
 func (cl *Client) PostMarketOrder(ctx context.Context, req *PostMarketOrderRequest) (*PostMarketOrderResponse, error) {
@@ -1979,68 +2108,128 @@ func (cl *Client) UpdateAccountName(ctx context.Context, req *UpdateAccountNameR
 type ValidateRequest struct {
 	// Destination address or email address.
 	//
+	// Required for <code>send</code> requests.
+	//
 	// <b>Note</b>:
 	// <ul>
 	// <li>Ethereum addresses must be
 	// <a href="https://github.com/ethereum/EIPs/blob/master/EIPS/eip-55.md" target="_blank" rel="nofollow">checksummed</a>.</li>
 	// <li>Ethereum validations of email addresses are not supported.</li>
 	// </ul>
-	//
-	// required: true
 	Address string `json:"address" url:"address"`
+
+	// AddressName is the optional name under which to store the address as in the address book.
+	//
+	// Applies to <code>send</code> requests only.
+	AddressName string `json:"address_name" url:"address_name"`
+
+	// BeneficiaryName is the name of the counterparty if is it is a private address.
+	// Required when is_legal_entity is false, depending on your account's compliance
+	// requirements.
+	//
+	// Applies to both <code>send</code> and <code>receive</code> requests.
+	BeneficiaryName string `json:"beneficiary_name" url:"beneficiary_name"`
+
+	// Country is the ISO 3166-1 country code of the counterparty. Required
+	// depending on your account's compliance requirements.
+	//
+	// Applies to both <code>send</code> and <code>receive</code> requests.
+	Country string `json:"country" url:"country"`
 
 	// Currency is the currency associated with the address.
 	//
-	// required: true
+	// Applies to <code>send</code> requests only.
 	Currency string `json:"currency" url:"currency"`
 
-	// AddressName is the optional name under which to store the address as in the address book.
-	AddressName string `json:"address_name" url:"address_name"`
-
-	// BeneficiaryName is the name of the beneficial owner if is it is a private address
-	BeneficiaryName string `json:"beneficiary_name" url:"beneficiary_name"`
-
-	// Country is the ISO 3166-1 country code of the beneficial owner of the address
-	Country string `json:"country" url:"country"`
-
-	// DateOfBirth is the date of birth of the (non-institutional) beneficial owner of the address in the form "YYYY-MM-DD"
+	// DateOfBirth is the date of birth of the (non-institutional) counterparty
+	// in the form "YYYY-MM-DD". Required when <code>is_legal_entity</code> is false, depending on
+	// your account's compliance requirements.
+	//
+	// Applies to both <code>send</code> and <code>receive</code> requests.
 	DateOfBirth string `json:"date_of_birth" url:"date_of_birth"`
 
 	// Optional XRP destination tag. Note that HasDestinationTag must be true if this value is provided.
+	// Required when currency is XRP.
+	//
+	// Applies to <code>send</code> requests only.
 	DestinationTag int64 `json:"destination_tag" url:"destination_tag"`
 
+	// ExchangeName is the name of the exchange that the funds were sent from.
+	//
+	// Applies to <code>receive</code> requests only. Required when <code>is_private_wallet</code> is false.
+	ExchangeName string `json:"exchange_name" url:"exchange_name"`
+
 	// Optional boolean flag indicating that a XRP destination tag is provided (even if zero).
+	// Required when currency is XRP.
+	//
+	// Applies to <code>send</code> requests only.
 	HasDestinationTag bool `json:"has_destination_tag" url:"has_destination_tag"`
 
-	// InstitutionName is the name of the beneficial owner if is it is a legal entities address
+	// InstitutionName is the name of the counterparty if is it is a legal entities address.
+	// Required when is_legal_entity is true, depending on your account's compliance
+	// requirements.
+	//
+	// Applies to both <code>send</code> and <code>receive</code> requests.
 	InstitutionName string `json:"institution_name" url:"institution_name"`
 
-	// IsLegalEntity indicates if the address is for a legal entity and not a private beneficiary.
+	// IsLegalEntity indicates if the address is for a legal entity and not a private counterparty.
 	// If this field is true then the fields BeneficiaryName, Nationality & DateOfBirth should be empty but the
 	// fields InstitutionName and Country should be populated.
 	// If this field is false and IsSelfSend is false (or empty) then the field InstitutionName should be empty but the
 	// fields BeneficiaryName, Nationality & DateOfBirth and Country should be populated.
+	//
+	// Applies to both <code>send</code> and <code>receive</code> requests.
 	IsLegalEntity bool `json:"is_legal_entity" url:"is_legal_entity"`
 
 	// IsPrivateWallet indicates if the address is for private wallet and not held at an exchange.
+	//
+	// Applies to both <code>send</code> and <code>receive</code> requests.
 	IsPrivateWallet bool `json:"is_private_wallet" url:"is_private_wallet"`
 
 	// IsSelfSend to indicate that the address belongs to the customer.
-	// If this field is true then the remaining omitempty fields should not
+	// If this field is true then the remaining optional fields should not
 	// be populated.
+	//
+	// Applies to both <code>send</code> and <code>receive</code> requests.
 	IsSelfSend bool `json:"is_self_send" url:"is_self_send"`
 
 	// Optional memo string used to provide account information for ATOM, etc. where it holds "account" information
-	// for a generic address.
+	// for a generic address. Required for currencies that use memo-based addressing.
+	//
+	// Applies to <code>send</code> requests only.
 	Memo string `json:"memo" url:"memo"`
 
-	// Nationality ISO 3166-1 country code of the nationality of the (non-institutional) beneficial owner of the address
+	// Nationality ISO 3166-1 country code of the nationality of the (non-institutional)
+	// counterparty. Required when <code>is_legal_entity</code> is false, depending on
+	// your account's compliance requirements.
+	//
+	// Applies to both <code>send</code> and <code>receive</code> requests.
 	Nationality string `json:"nationality" url:"nationality"`
 
-	// PhysicalAddress is the legal physical address of the beneficial owner of the crypto address
+	// PaymentID is the Luno payment id of a transaction that has been quarantined.
+	//
+	// This field is required only for <code>receive</code> validation requests.
+	//
+	// PaymentID is discoverable through the `List pending transactions` request.
+	PaymentId int64 `json:"payment_id" url:"payment_id"`
+
+	// PhysicalAddress is the legal physical address of the counterparty's crypto
+	// address. Required depending on your account's compliance requirements.
+	//
+	// Applies to both <code>send</code> and <code>receive</code> requests.
 	PhysicalAddress string `json:"physical_address" url:"physical_address"`
 
-	// PrivateWalletName is the name of the private wallet
+	// Type is the optional input for the direction of the payment, send or receive.
+	//
+	// <code>send</code> screens and registers the counterparty's address as the destination of an outgoing send (the default).
+	//
+	// <code>receive</code> submits originator identity information to resolve a quarantined deposit.
+	Type Type `json:"type" url:"type"`
+
+	// PrivateWalletName is the name of the private wallet. Required when <code>is_private_wallet</code> is
+	// true, depending on your account's compliance requirements.
+	//
+	// Applies to both <code>send</code> and <code>receive</code> requests.
 	WalletName string `json:"wallet_name" url:"wallet_name"`
 }
 
@@ -2051,8 +2240,10 @@ type ValidateResponse struct {
 
 // Validate makes a call to POST /api/1/address/validate.
 //
-// Validate receive addresses, to which a customer wishes to make cryptocurrency sends, are verified under covering
-// regulatory requirements for the customer such as travel rules.
+// Validates a counterparty against regulatory requirements such as travel rules. With type "send" (the
+// default), this screens and registers the counterparty's address as the destination of an
+// outgoing send. With type "receive", this submits originator identity information to resolve a quarantined deposit;
+// A 200 response confirms the validation request has been received.
 //
 // Permissions required: <code>Perm_W_Send</code>
 func (cl *Client) Validate(ctx context.Context, req *ValidateRequest) (*ValidateResponse, error) {

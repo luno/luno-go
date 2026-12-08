@@ -7,7 +7,7 @@ type AccountBalance struct {
 	AccountId string `json:"account_id"`
 
 	// The type for account
-	AccountType WalletAccountType `json:"account_type"`
+	AccountType string `json:"account_type"`
 
 	// Currency code for the asset held in this account.
 	Asset string `json:"asset"`
@@ -32,7 +32,9 @@ type AccountType string
 
 const (
 	AccountTypeCurrentcheque AccountType = "Current/Cheque"
+	AccountTypeSpot          AccountType = "SPOT"
 	AccountTypeSavings       AccountType = "Savings"
+	AccountTypeTransactional AccountType = "TRANSACTIONAL"
 	AccountTypeTransmission  AccountType = "Transmission"
 )
 
@@ -47,6 +49,20 @@ const (
 	BankAccountTypeCurrentcheque BankAccountType = "Current/Cheque"
 	BankAccountTypeSavings       BankAccountType = "Savings"
 	BankAccountTypeTransmission  BankAccountType = "Transmission"
+)
+
+type CancelReason string
+
+const (
+	CancelReasonCircuit_breaker       CancelReason = "CIRCUIT_BREAKER"
+	CancelReasonFok_unfilled          CancelReason = "FOK_UNFILLED"
+	CancelReasonIoc_unfilled          CancelReason = "IOC_UNFILLED"
+	CancelReasonLiquidation           CancelReason = "LIQUIDATION"
+	CancelReasonMarket_unfilled       CancelReason = "MARKET_UNFILLED"
+	CancelReasonPost_only_would_trade CancelReason = "POST_ONLY_WOULD_TRADE"
+	CancelReasonSelf_trade_prevention CancelReason = "SELF_TRADE_PREVENTION"
+	CancelReasonTrading_suspended     CancelReason = "TRADING_SUSPENDED"
+	CancelReasonUser_request          CancelReason = "USER_REQUEST"
 )
 
 type Candle struct {
@@ -107,10 +123,10 @@ type FundsMove struct {
 	// balance.<br>
 	// <code>FAILED</code> The move has failed. There could be many reasons for this but the most likely is that the
 	// debit account doesn't have enough available funds to move.<br>
-	// CREATED StatusCreated
-	// MOVING StatusMoving
-	// SUCCESSFUL StatusSuccessful
-	// FAILED StatusFailed
+	// CREATED MoveStatusCreated
+	// MOVING MoveStatusMoving
+	// SUCCESSFUL MoveStatusSuccessful
+	// FAILED MoveStatusFailed
 	Status Status `json:"status"`
 
 	// Unix time the move was last updated, in milliseconds
@@ -142,6 +158,13 @@ type LinkedUser struct {
 }
 
 type MarketInfo struct {
+	// Whether orders on this market can settle in an alternate asset (unified settlement). Omitted when false.
+	AllowUnifiedAssets bool `json:"allow_unified_assets"`
+
+	// Assets the market is configured to settle in, the counter currency first. Omitted unless
+	// allow_unified_assets is true.
+	AllowedSettlementAssets []string `json:"allowed_settlement_assets"`
+
 	// Base currency code
 	BaseCurrency string `json:"base_currency"`
 
@@ -178,11 +201,15 @@ type MarketInfo struct {
 	// <code>SUSPENDED</code> Trading has been temporarily suspended due to very
 	// high volatility. When in this status, orders can only be posted as
 	// post-only.<br>
+	// <code>UNAVAILABLE</code> The market exists but is not available for trading,
+	// for example while it is under maintenance. When in this status, new orders
+	// are rejected.<br>
 	// <code>Unknown</code> Trading status is unknown. This could indicate a temporary error
 	// on the market and should resolve shortly.
-	// POST_ONLY TradingStatusPost_only
+	// POST_ONLY TradingStatusPostOnly
 	// ACTIVE TradingStatusActive
 	// SUSPENDED TradingStatusSuspended
+	// UNAVAILABLE TradingStatusUnavailable
 	// UNKNOWN TradingStatusUnknown
 	TradingStatus TradingStatus `json:"trading_status"`
 
@@ -212,11 +239,19 @@ type Order struct {
 	// This value is set at the time of processing a request from you to cancel the order, otherwise it will be 0.
 	ExpirationTimestamp Time `json:"expiration_timestamp"`
 
-	// Base amount of fees to be charged
+	// Base amount of fees to be charged, net of any rebate earned.
+	//
+	// A negative value means the order earned a rebate that exceeds its fees.
 	FeeBase decimal.Decimal `json:"fee_base"`
 
-	// Counter amount of fees to be charged
+	// Counter amount of fees to be charged, net of any rebate earned.
+	//
+	// A negative value means the order earned a rebate that exceeds its fees.
 	FeeCounter decimal.Decimal `json:"fee_counter"`
+
+	// Leverage multiplier used for the order. Only present when the order
+	// was placed using spot margin wallets; omitted otherwise.
+	Leverage int64 `json:"leverage"`
 
 	// Limit price to transact
 	LimitPrice decimal.Decimal `json:"limit_price"`
@@ -227,6 +262,16 @@ type Order struct {
 
 	// Specifies the market.
 	Pair string `json:"pair"`
+
+	// Base amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_base`. Only buy orders earn a base rebate.
+	RebateBase decimal.Decimal `json:"rebate_base"`
+
+	// Counter amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_counter`. Only sell orders earn a counter rebate.
+	RebateCounter decimal.Decimal `json:"rebate_counter"`
 
 	// <code>PENDING</code> The order has been placed. Some trades may have
 	// taken place but the order is not filled yet.<br>
@@ -282,6 +327,19 @@ type OrderV2 struct {
 	// The base currency account
 	BaseAccountId int64 `json:"base_account_id"`
 
+	// Why the order was cancelled. Omitted if the order was not cancelled.
+	//
+	// <code>USER_REQUEST</code> You cancelled the order.<br>
+	// <code>IOC_UNFILLED</code> The unfilled part of an immediate-or-cancel order was cancelled.<br>
+	// <code>FOK_UNFILLED</code> A fill-or-kill order could not be filled in full.<br>
+	// <code>MARKET_UNFILLED</code> A market order could not be filled.<br>
+	// <code>POST_ONLY_WOULD_TRADE</code> A post-only order would have traded immediately.<br>
+	// <code>SELF_TRADE_PREVENTION</code> The order would have traded with your own order.<br>
+	// <code>CIRCUIT_BREAKER</code> The market's circuit breaker was triggered.<br>
+	// <code>TRADING_SUSPENDED</code> Trading in the market was suspended.<br>
+	// <code>LIQUIDATION</code> The order was cancelled by a margin liquidation.
+	CancelReason CancelReason `json:"cancel_reason"`
+
 	// Client Order ID has the value that was passed in when the Order was posted.
 	ClientOrderId string `json:"client_order_id"`
 
@@ -308,11 +366,19 @@ type OrderV2 struct {
 	// This value is set at the time of processing a request from you to cancel the order, otherwise it will be 0.
 	ExpirationTimestamp Time `json:"expiration_timestamp"`
 
-	// Base amount of fees to be charged
+	// Base amount of fees to be charged, net of any rebate earned.
+	//
+	// A negative value means the order earned a rebate that exceeds its fees.
 	FeeBase decimal.Decimal `json:"fee_base"`
 
-	// Counter amount of fees to be charged
+	// Counter amount of fees to be charged, net of any rebate earned.
+	//
+	// A negative value means the order earned a rebate that exceeds its fees.
 	FeeCounter decimal.Decimal `json:"fee_counter"`
+
+	// Leverage multiplier used for the order. Only present when the order
+	// was placed using spot margin wallets; omitted otherwise.
+	Leverage int64 `json:"leverage"`
 
 	// Limit price to transact
 	LimitPrice decimal.Decimal `json:"limit_price"`
@@ -326,11 +392,24 @@ type OrderV2 struct {
 	// Specifies the market
 	Pair string `json:"pair"`
 
+	// Base amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_base`. Only buy orders earn a base rebate.
+	RebateBase decimal.Decimal `json:"rebate_base"`
+
+	// Counter amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_counter`. Only sell orders earn a counter rebate.
+	RebateCounter decimal.Decimal `json:"rebate_counter"`
+
+	// The currency the order settles in. Omitted for orders placed before it was recorded.
+	SettlementCurrency string `json:"settlement_currency"`
+
 	// The intention of the order, whether to buy or sell funds in the market.
 	//
 	// You can use this to determine the flow of funds in the order.
-	// BUY SideBuy
-	// SELL SideSell
+	// BUY OrderSideBuy
+	// SELL OrderSideSell
 	Side Side `json:"side"`
 
 	// The current state of the order
@@ -341,9 +420,9 @@ type OrderV2 struct {
 	// have taken place but the order is not filled yet.<br>
 	// <code>COMPLETE</code> The order is no longer in the order book. It has
 	// been settled/filled or has been cancelled.
-	// AWAITING StatusAwaiting
-	// PENDING StatusPending
-	// COMPLETE StatusComplete
+	// AWAITING OrderStatusAwaiting
+	// PENDING OrderStatusPending
+	// COMPLETE OrderStatusComplete
 	Status Status `json:"status"`
 
 	// Direction to trigger the order
@@ -363,9 +442,9 @@ type OrderV2 struct {
 	TimeInForce string `json:"time_in_force"`
 
 	// The order type
-	// LIMIT TypeLimit
-	// MARKET TypeMarket
-	// STOP_LIMIT TypeStop_limit
+	// LIMIT OrderTypeLimit
+	// MARKET OrderTypeMarket
+	// STOP_LIMIT OrderTypeStopLimit
 	Type Type `json:"type"`
 }
 
@@ -493,10 +572,14 @@ type TradeV2 struct {
 	// Amount of counter filled
 	Counter decimal.Decimal `json:"counter"`
 
-	// Base amount of fees charged
+	// Base amount of fees charged, net of any rebate earned.
+	//
+	// A negative value means the trade earned a rebate that exceeds its fees.
 	FeeBase decimal.Decimal `json:"fee_base"`
 
-	// Counter amount of fees charged
+	// Counter amount of fees charged, net of any rebate earned.
+	//
+	// A negative value means the trade earned a rebate that exceeds its fees.
 	FeeCounter decimal.Decimal `json:"fee_counter"`
 	IsBuy      bool            `json:"is_buy"`
 
@@ -507,11 +590,24 @@ type TradeV2 struct {
 	Pair string `json:"pair"`
 
 	// Order price
-	Price    decimal.Decimal `json:"price"`
-	Sequence int64           `json:"sequence"`
+	Price decimal.Decimal `json:"price"`
+
+	// Base amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_base`. Only the buying side earns a base rebate.
+	RebateBase decimal.Decimal `json:"rebate_base"`
+
+	// Counter amount of rebate earned, this value is never negative.
+	//
+	// Already deducted from `fee_counter`. Only the selling side earns a counter rebate.
+	RebateCounter decimal.Decimal `json:"rebate_counter"`
+	Sequence      int64           `json:"sequence"`
 
 	// Unix timestamp in milliseconds
 	Timestamp Time `json:"timestamp"`
+
+	// Unique trade identifier
+	TradeId string `json:"trade_id"`
 
 	// Order type
 	Type OrderType `json:"type"`
@@ -523,10 +619,11 @@ type TradeV2 struct {
 type TradingStatus string
 
 const (
-	TradingStatusPost_only TradingStatus = "POST_ONLY"
-	TradingStatusActive    TradingStatus = "ACTIVE"
-	TradingStatusSuspended TradingStatus = "SUSPENDED"
-	TradingStatusUnknown   TradingStatus = "UNKNOWN"
+	TradingStatusPost_only   TradingStatus = "POST_ONLY"
+	TradingStatusActive      TradingStatus = "ACTIVE"
+	TradingStatusSuspended   TradingStatus = "SUSPENDED"
+	TradingStatusUnavailable TradingStatus = "UNAVAILABLE"
+	TradingStatusUnknown     TradingStatus = "UNKNOWN"
 )
 
 type Transaction struct {
@@ -549,13 +646,15 @@ type Transaction struct {
 	// Kinds explained:<br>
 	// <code>FEE</code> when transaction is towards Luno fees<br>
 	// <code>TRANSFER</code> when the transaction is a one way flow of funds, e.g. a deposit or crypto send<br>
-	// <code>EXCHANGE</code> when the transaction is part of a two way exchange, e.g. a trade or instant buy<br>
-	// <code>INTEREST</code> when the transaction is an interest payment
-	// FEE KindFee
-	// TRANSFER KindTransfer
-	// EXCHANGE KindExchange
-	// INTEREST KindInterest
+	// <code>EXCHANGE</code> when the transaction is part of a two way exchange, e.g. a trade or instant buy
+	// FEE KindFee when transaction is towards Luno fees
+	// TRANSFER KindTransfer when the transaction is a one way flow of funds
+	// EXCHANGE KindExchange when the transaction is part of a two way exchange
+	// INTEREST KindInterest when the transaction is an interest payment.
 	Kind Kind `json:"kind"`
+
+	// A returned reference id in calls such as quarantined travel rule receives
+	PaymentId int64 `json:"payment_id"`
 
 	// A unique reference for the transaction this statement entry relates to.
 	// There may be multiple statement entries related to the same transaction.
@@ -599,20 +698,8 @@ const (
 	TypeLimit      Type = "LIMIT"
 	TypeMarket     Type = "MARKET"
 	TypeStop_limit Type = "STOP_LIMIT"
-)
-
-type WalletAccountType string
-
-const (
-	WalletAccountTypeTransactional      WalletAccountType = "TRANSACTIONAL"
-	WalletAccountTypeSpot               WalletAccountType = "SPOT"
-	WalletAccountTypeSpotMargin         WalletAccountType = "SPOT_MARGIN"
-	WalletAccountTypeSavings            WalletAccountType = "SAVINGS"
-	WalletAccountTypeBundle             WalletAccountType = "BUNDLE"
-	WalletAccountTypeStaking            WalletAccountType = "STAKING"
-	WalletAccountTypeEarn               WalletAccountType = "EARN"
-	WalletAccountTypePrediction         WalletAccountType = "PREDICTION"
-	WalletAccountTypeExternalTokenising WalletAccountType = "EXTERNAL_TOKENISING"
+	TypeReceive    Type = "receive"
+	TypeSend       Type = "send"
 )
 
 type Withdrawal struct {
