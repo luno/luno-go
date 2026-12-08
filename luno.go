@@ -178,6 +178,11 @@ func (cl *Client) do(ctx context.Context, method, path string,
 		return errors.New("luno: too many requests")
 	}
 
+	// No Content: the call succeeded and there is no body to decode.
+	if httpRes.StatusCode == http.StatusNoContent {
+		return nil
+	}
+
 	if httpRes.StatusCode != http.StatusOK {
 		var e Error
 		err := json.NewDecoder(body).Decode(&e)
